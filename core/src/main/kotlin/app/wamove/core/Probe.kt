@@ -48,6 +48,8 @@ fun formatBytes(bytes: Long): String = when {
     else -> "$bytes bytes"
 }
 
+internal fun count(number: Int, noun: String) = "$number $noun${if (number == 1) "" else "s"}"
+
 internal fun formatSpeed(bytes: Long, nanos: Long): String =
     String.format(Locale.ROOT, "%.0f MB/s", bytes / (1L shl 20).toDouble() / (nanos.coerceAtLeast(1) / 1e9))
 

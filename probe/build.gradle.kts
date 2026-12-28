@@ -25,9 +25,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Not shrunk, so phones run the same code as the tests.
+            isMinifyEnabled = false
             // Throwaway test app, so the local debug key is enough. WaMove itself gets its own key.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -49,6 +48,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "2g"
+            it.maxParallelForks = 2
             it.systemProperty("roborazzi.test.record", "true")
             // Optional: a folder with the Robolectric Android jars, so tests download nothing.
             providers.gradleProperty("robolectricJars").orNull?.let { jars ->

@@ -43,7 +43,7 @@ class ReadProbeTest {
 
         assertEquals(Verdict.WORKS, verdict(results))
         assertEquals(
-            "Backups 1 files 10 bytes, Databases 1 files 2.9 KB, Media 2 files 4.0 KB, Other 1 files 5 bytes",
+            "Backups 1 file 10 bytes, Databases 1 file 2.9 KB, Media 2 files 4.0 KB, Other 1 file 5 bytes",
             results.detail(Check.LISTING),
         )
         assertTrue(results.detail(Check.BACKUP_READ).startsWith("Read 2.9 KB of 2.9 KB"))
@@ -76,7 +76,7 @@ class ReadProbeTest {
         val results = probe(tree)
 
         assertEquals(Verdict.FAILED, verdict(results))
-        assertTrue(results.detail(Check.LISTING).contains("1 folders could not be opened"))
+        assertTrue(results.detail(Check.LISTING).contains("1 folder could not be opened"))
     }
 
     @Test fun `a backup that lists but does not open is a failure without its path`() {

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WaMove Test</string>
+    <string name="title">Can WaMove use WhatsApp\'s folder on this phone?</string>
+
+    <string name="read">Read</string>
+    <string name="write">Write</string>
+    <string name="whatsapp" translatable="false">WhatsApp</string>
+    <string name="whatsapp_business" translatable="false">WhatsApp Business</string>
+    <string name="not_tested">Not tested</string>
+    <string name="works">Works</string>
+    <string name="failed">Failed</string>
+    <string name="nothing_there">Nothing there</string>
+    <string name="cell_description">%1$s, %2$s: %3$s</string>
+
+    <string name="access_title">1. Allow file access</string>
+    <string name="access_body">WhatsApp keeps its backups in a folder that Android only opens to apps with All files access. On the next screen, turn on the switch for WaMove Test.</string>
+    <string name="access_body_old">WhatsApp keeps its backups in shared storage. Android will ask you to let WaMove Test open files. Tap Allow.</string>
+    <string name="allow_access">Allow file access</string>
+    <string name="access_allowed">Access is on. You can turn it off again in Android settings after the test.</string>
+    <string name="access_no_settings">This phone did not open the settings page. Open Android settings, search for All files access, and turn it on for WaMove Test.</string>
+
+    <string name="check_title">2. Check this phone</string>
+    <string name="old_phone">Old phone</string>
+    <string name="old_phone_body">Only reads. Nothing on the phone is changed.</string>
+    <string name="check_reading">Check reading</string>
+    <string name="new_phone">New phone</string>
+    <string name="new_phone_body">Writes a 32 MB test file next to WhatsApp\'s files, checks it, then deletes it. Your WhatsApp files are not touched.</string>
+    <string name="check_writing">Check writing</string>
+    <string name="reading">Reading. Files found so far: %1$d</string>
+    <string name="writing">Writing and checking the test file</string>
+
+    <string name="picker_title">3. Only if a check failed</string>
+    <string name="picker_body">Pick the folder yourself. The picker opens at Android, media. Tap Use this folder, then Allow, then run the check again.</string>
+    <string name="open_picker">Open folder picker</string>
+    <string name="picker_active">Checks now use the folder you picked.</string>
+    <string name="picker_wrong">That is a different folder. Open the picker again and choose Android, then media.</string>
+    <string name="picker_missing">This phone has no folder picker. Share the report without this step.</string>
+    <string name="use_direct">Go back to direct access</string>
+
+    <string name="next_done">Done. Share the report.</string>
+    <string name="next_no_backup">No WhatsApp backup was found. In WhatsApp, open Settings, Chats, Chat backup and tap Back up. Then check again.</string>
+    <string name="next_try_picker">Direct access was refused. Pick the folder yourself, check again, then share the report.</string>
+    <string name="next_both_refused">The folder you picked did not work either. Share the report.</string>
+    <string name="next_no_space">Too little free space for the test. Free 100 MB, then check again.</string>
+    <string name="next_left_behind">A test folder could not be removed. In your Files app, open Android, media and delete the folder whose name starts with wamove-probe. Then share the report.</string>
+
+    <string name="report">Report</string>
+    <string name="report_privacy">File counts, sizes and dates, phone model and app versions. No chats, contacts or names of photos. This app has no internet access, so the report only leaves the phone if you share it.</string>
+    <string name="share_report">Share report</string>
+    <string name="copy_report">Copy</string>
+</resources>

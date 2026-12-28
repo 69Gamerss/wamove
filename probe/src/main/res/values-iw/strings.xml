@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">בדיקת WaMove</string>
+    <string name="title">האם WaMove יכולה להשתמש בתיקייה של WhatsApp בטלפון הזה?</string>
+
+    <string name="read">קריאה</string>
+    <string name="write">כתיבה</string>
+    <string name="not_tested">לא נבדק</string>
+    <string name="works">עובד</string>
+    <string name="failed">נכשל</string>
+    <string name="nothing_there">אין שם כלום</string>
+    <string name="cell_description">%1$s, %2$s: %3$s</string>
+
+    <string name="access_title">1. מתן גישה לקבצים</string>
+    <string name="access_body">הגיבויים של WhatsApp נמצאים בתיקייה ש-Android פותחת רק לאפליקציות עם גישה לכל הקבצים. במסך הבא, הפעילו את המתג של בדיקת WaMove.</string>
+    <string name="access_body_old">הגיבויים של WhatsApp נמצאים באחסון המשותף. Android תבקש לאפשר לבדיקת WaMove לפתוח קבצים. הקישו על אישור.</string>
+    <string name="allow_access">מתן גישה לקבצים</string>
+    <string name="access_allowed">הגישה פעילה. אחרי הבדיקה אפשר לכבות אותה שוב בהגדרות Android.</string>
+    <string name="access_no_settings">הטלפון לא פתח את מסך ההגדרות. פתחו את הגדרות Android, חפשו גישה לכל הקבצים והפעילו אותה עבור בדיקת WaMove.</string>
+
+    <string name="check_title">2. בדיקת הטלפון הזה</string>
+    <string name="old_phone">טלפון ישן</string>
+    <string name="old_phone_body">קריאה בלבד. שום דבר בטלפון לא משתנה.</string>
+    <string name="check_reading">בדיקת קריאה</string>
+    <string name="new_phone">טלפון חדש</string>
+    <string name="new_phone_body">כותבת קובץ בדיקה של 32MB ליד הקבצים של WhatsApp, בודקת אותו ומוחקת אותו. הקבצים שלכם ב-WhatsApp לא משתנים.</string>
+    <string name="check_writing">בדיקת כתיבה</string>
+    <string name="reading">קוראת. קבצים שנמצאו עד עכשיו: %1$d</string>
+    <string name="writing">כותבת ובודקת את קובץ הבדיקה</string>
+
+    <string name="picker_title">3. רק אם בדיקה נכשלה</string>
+    <string name="picker_body">בחרו את התיקייה בעצמכם. החלון נפתח ב-Android, media. הקישו על שימוש בתיקייה הזו, אחר כך על אישור, והריצו את הבדיקה שוב.</string>
+    <string name="open_picker">בחירת תיקייה</string>
+    <string name="picker_active">הבדיקות משתמשות עכשיו בתיקייה שבחרתם.</string>
+    <string name="picker_wrong">זו תיקייה אחרת. פתחו שוב את הבחירה ובחרו Android ואז media.</string>
+    <string name="picker_missing">אין בטלפון הזה חלון לבחירת תיקייה. שתפו את הדוח בלי השלב הזה.</string>
+    <string name="use_direct">חזרה לגישה ישירה</string>
+
+    <string name="next_done">הבדיקה הסתיימה. שתפו את הדוח.</string>
+    <string name="next_no_backup">לא נמצא גיבוי של WhatsApp. ב-WhatsApp פתחו הגדרות, צ\'אטים, גיבוי צ\'אטים והקישו על גיבוי. אחר כך בדקו שוב.</string>
+    <string name="next_try_picker">הגישה הישירה נחסמה. בחרו את התיקייה בעצמכם, בדקו שוב ואז שתפו את הדוח.</string>
+    <string name="next_both_refused">גם התיקייה שבחרתם לא עבדה. שתפו את הדוח.</string>
+    <string name="next_no_space">אין מספיק מקום פנוי לבדיקה. פנו 100MB ובדקו שוב.</string>
+    <string name="next_left_behind">לא ניתן היה להסיר תיקיית בדיקה. באפליקציית הקבצים פתחו Android, media ומחקו את התיקייה ששמה מתחיל ב-wamove-probe. אחר כך שתפו את הדוח.</string>
+
+    <string name="report">דוח</string>
+    <string name="report_privacy">מספר הקבצים, גדלים ותאריכים, דגם הטלפון וגרסאות האפליקציות. בלי צ\'אטים, אנשי קשר או שמות של תמונות. לאפליקציה אין גישה לאינטרנט, ולכן הדוח יוצא מהטלפון רק אם תשתפו אותו.</string>
+    <string name="share_report">שיתוף הדוח</string>
+    <string name="copy_report">העתקה</string>
+</resources>

@@ -32,14 +32,14 @@ class ReadProbe(
 
         val walk = walk(folder)
         val sections = walk.sections.entries.joinToString { (name, total) ->
-            "$name ${total.files} files ${formatBytes(total.bytes)}"
+            "$name ${count(total.files, "file")} ${formatBytes(total.bytes)}"
         }
         add(
             Check.LISTING,
             if (walk.closedFolders > 0) Outcome.FAIL else Outcome.PASS,
             listOfNotNull(
                 sections.ifEmpty { "Empty" },
-                "${walk.closedFolders} folders could not be opened".takeIf { walk.closedFolders > 0 },
+                "${count(walk.closedFolders, "folder")} could not be opened".takeIf { walk.closedFolders > 0 },
                 "stopped after ${WALK_LIMIT_SECONDS}s, so the totals are too low".takeIf { !walk.complete },
             ).joinToString("; "),
         )
@@ -51,7 +51,7 @@ class ReadProbe(
             val shown = backups.take(5).joinToString { (_, entry) ->
                 "${entry.name} ${formatBytes(entry.size)} ${date.format(Instant.ofEpochMilli(entry.modified))}"
             }
-            add(Check.BACKUP_FOUND, Outcome.PASS, "${backups.size} files, newest first: $shown")
+            add(Check.BACKUP_FOUND, Outcome.PASS, "${count(backups.size, "file")}, newest first: $shown")
             add(read(app, Check.BACKUP_READ, backups.first(), BACKUP_READ_LIMIT))
         }
 
