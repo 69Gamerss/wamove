@@ -1,0 +1,47 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+*.apk
+*.aab
+
+# Signing keys and secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+secrets.properties
+.env*
+
+# WhatsApp data, chats and backups
+*.crypt
+*.crypt[0-9]*
+msgstore*
+wa.db*
+Databases/
+Backups/
+com.whatsapp*/
+WhatsApp*/
+WhatsApp Chat*
+_chat.txt
+
+# Photos, videos and voice notes
+/media/
+DCIM/
+*.jpg
+*.jpeg
+*.heic
+*.mp4
+*.3gp
+*.opus
+*.m4a
+
+# Reports from test phones
+/phone-reports/
