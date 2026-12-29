@@ -37,6 +37,9 @@ interface StorageTree {
 
     fun rename(path: String, newName: String): Boolean
 
+    /** Moves a file or folder without copying it. False when that is not possible or [to] exists. */
+    fun move(from: String, to: String): Boolean
+
     /** False when this access method cannot set dates. */
     fun setModified(path: String, millis: Long): Boolean
 
@@ -92,6 +95,8 @@ class FileTree(private val root: File) : StorageTree {
         val target = File(file(path).parentFile, newName)
         return !target.exists() && file(path).renameTo(target)
     }
+
+    override fun move(from: String, to: String) = !file(to).exists() && file(from).renameTo(file(to))
 
     override fun setModified(path: String, millis: Long) = file(path).setLastModified(millis)
 
