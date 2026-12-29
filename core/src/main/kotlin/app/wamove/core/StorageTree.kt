@@ -32,6 +32,9 @@ interface StorageTree {
     /** Fails when the file already exists. */
     fun createFile(path: String): OutputStream
 
+    /** Adds to the end of a file that is already there. */
+    fun openAppend(path: String): OutputStream
+
     fun rename(path: String, newName: String): Boolean
 
     /** False when this access method cannot set dates. */
@@ -43,6 +46,16 @@ interface StorageTree {
 
     /** Null when unknown. */
     fun freeBytes(): Long?
+}
+
+/** Creates [path] and every folder above it that is missing. */
+fun StorageTree.createFolders(path: String) {
+    val parts = path.split('/')
+    for (depth in 1..parts.size) {
+        val folder = parts.take(depth).joinToString("/")
+        if (stat(folder)?.isDirectory == true) continue
+        if (!createFolder(folder) && stat(folder)?.isDirectory != true) throw IOException("Could not create $folder")
+    }
 }
 
 /** Plain file access. On Android 11 and later this needs All files access. */
@@ -68,6 +81,11 @@ class FileTree(private val root: File) : StorageTree {
         val file = file(path)
         if (!file.createNewFile()) throw IOException("The file already exists")
         return FileOutputStream(file)
+    }
+
+    override fun openAppend(path: String): OutputStream {
+        if (!file(path).isFile) throw IOException("The file is not there")
+        return FileOutputStream(file(path), true)
     }
 
     override fun rename(path: String, newName: String): Boolean {

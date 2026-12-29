@@ -65,6 +65,9 @@ class SafTree(private val resolver: ContentResolver, private val treeUri: Uri) :
         return resolver.openOutputStream(file) ?: throw IOException("The provider did not open the new file")
     }
 
+    override fun openAppend(path: String): OutputStream =
+        resolver.openOutputStream(uri(path), "wa") ?: throw IOException("The provider did not open the file")
+
     /** On a name clash the provider picks another name by itself. That copy is removed and the call fails. */
     private fun create(path: String, type: String): Uri? {
         val created = DocumentsContract.createDocument(resolver, uri(path.substringBeforeLast('/')), type, path.substringAfterLast('/'))
