@@ -73,6 +73,15 @@ class WhatsAppDataTest {
         assertFalse(original.readBytes().isEmpty())
     }
 
+    @Test fun `a folder that cannot be opened counts as data`() {
+        File(temp.root, base).mkdirs()
+        val journal = Journal(File(temp.root, "journal"))
+        assertFalse(tree.hasOtherWhatsAppData(WhatsAppApp.MESSENGER, journal))
+        val closed = object : StorageTree by tree { override fun list(path: String): List<Entry>? = null }
+        assertTrue(closed.hasOtherWhatsAppData(WhatsAppApp.MESSENGER, journal))
+        journal.close()
+    }
+
     @Test fun `folder sizes leave thumbnails out`() {
         put("DCIM/Camera/a.jpg", 5)
         put("DCIM/.thumbnails/b.jpg", 50)

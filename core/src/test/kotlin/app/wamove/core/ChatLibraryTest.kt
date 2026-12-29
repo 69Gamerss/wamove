@@ -45,6 +45,13 @@ class ChatLibraryTest {
         assertEquals(0, temp.root.list()!!.size)
     }
 
+    @Test fun `an endless file is stopped and leaves nothing behind`() {
+        val small = ChatLibrary(temp.root, maxBytes = 1000)
+        val endless = object : java.io.InputStream() { override fun read() = 'a'.code }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { small.add("x.txt", endless) }
+        assertEquals(0, temp.root.list()!!.size)
+    }
+
     @Test fun `renaming to an existing name combines, deleting removes`() {
         add("WhatsApp Chat with Dana.txt", "28/12/2026, 10:00 - Dana: a")
         add("WhatsApp Chat with Dana Cohen.txt", "28/12/2026, 10:01 - Dana: b")

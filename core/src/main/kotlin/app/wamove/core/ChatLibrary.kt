@@ -3,16 +3,17 @@ package app.wamove.core
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.zip.ZipInputStream
 
 class Chat(val name: String, val messages: List<ChatMessage>, val exports: Int, val orderGuessed: Boolean)
 
 /** The imported chat exports. They are kept as they came and put together again on every load. */
-class ChatLibrary(private val folder: File) {
+class ChatLibrary(private val folder: File, private val maxBytes: Long = 30L shl 20) {
     /** Adds one exported .txt or .zip file. Returns the name of its chat, or null when it holds no chat. */
     fun add(fileName: String, input: InputStream): String? {
-        if (!fileName.endsWith(".zip", ignoreCase = true)) return save(ChatExport.chatName(fileName), readText(input))
+        if (!fileName.endsWith(".zip", ignoreCase = true)) return save(ChatExport.chatName(fileName), input)
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: return null
@@ -20,33 +21,37 @@ class ChatLibrary(private val folder: File) {
                 if (entry.isDirectory || !name.endsWith(".txt", ignoreCase = true)) continue
                 // iPhones call every chat "_chat.txt". There the zip file has the name.
                 val chat = ChatExport.chatName(if (name.equals("_chat.txt", ignoreCase = true)) fileName else name)
-                save(chat, readText(zip))?.let { return it }
+                save(chat, zip)?.let { return it }
             }
         }
     }
 
-    private fun readText(input: InputStream): String {
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(1 shl 16)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) return out.toString("UTF-8")
-            if (out.size() + count > MAX_BYTES) throw IOException("The file is too large for a chat")
-            out.write(buffer, 0, count)
+    /** Goes through a file, so that a big or broken export cannot fill the memory. */
+    private fun save(chat: String, input: InputStream): String? {
+        folder.mkdirs()
+        val part = File(folder, "part")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var size = 0L
+            part.outputStream().use { out ->
+                val buffer = ByteArray(1 shl 16)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    size += count
+                    if (size > maxBytes) throw IOException("The file is too large for a chat")
+                    digest.update(buffer, 0, count)
+                    out.write(buffer, 0, count)
+                }
+            }
+            if (part.useLines(block = ChatExport::parse).messages.isEmpty()) return null
+            val target = File(homeOf(chat) ?: newHome(chat), digest.digest().toHex() + ".txt")
+            // The same export twice is one file.
+            if (!target.exists() && !part.renameTo(target)) throw IOException("Could not save the chat")
+            return chat
+        } finally {
+            part.delete()
         }
-    }
-
-    private fun save(chat: String, text: String): String? {
-        if (ChatExport.parse(text.lineSequence()).messages.isEmpty()) return null
-        val home = homeOf(chat) ?: newHome(chat)
-        val bytes = text.toByteArray()
-        val target = File(home, sha256(bytes).toHex() + ".txt") // The same export twice is one file.
-        if (!target.exists()) {
-            val part = File(home, "part")
-            part.writeBytes(bytes)
-            if (!part.renameTo(target)) throw IOException("Could not save the chat")
-        }
-        return chat
     }
 
     fun chats(): List<Chat> = homes().map { home ->
@@ -92,6 +97,5 @@ class ChatLibrary(private val folder: File) {
 
     private companion object {
         const val NAME = "name"
-        const val MAX_BYTES = 100 shl 20
     }
 }

@@ -21,14 +21,16 @@ object ChatExport {
 
     private enum class Order { YEAR_FIRST, DAY_FIRST, MONTH_FIRST }
 
-    private class Raw(val date: List<Int>, val hour: Int, val minute: Int, val second: Int, var body: String)
+    private class Raw(val date: List<Int>, val hour: Int, val minute: Int, val second: Int, val text: StringBuilder) {
+        val body get() = text.toString()
+    }
 
     fun parse(lines: Sequence<String>): ParsedChat {
         val raws = mutableListOf<Raw>()
         for (line in lines) {
             val clean = line.trimStart { it in "\u200e\u200f\ufeff" }
             val start = start(clean)
-            if (start != null) raws += start else raws.lastOrNull()?.let { it.body += "\n$line" }
+            if (start != null) raws += start else raws.lastOrNull()?.let { it.text.append('\n').append(line) }
         }
         val (order, guessed) = order(raws)
         return ParsedChat(raws.mapNotNull { message(it, order) }, guessed && raws.isNotEmpty())
@@ -47,7 +49,7 @@ object ChatExport {
         }
         // Keep the text as it was written: the same number of characters from the end.
         val body = line.takeLast(parts[8].length)
-        return Raw(parts.subList(1, 4).map(String::toInt), hour24, parts[5].toInt(), parts[6].toIntOrNull() ?: 0, body)
+        return Raw(parts.subList(1, 4).map(String::toInt), hour24, parts[5].toInt(), parts[6].toIntOrNull() ?: 0, StringBuilder(body))
     }
 
     private fun order(raws: List<Raw>): Pair<Order, Boolean> {
@@ -79,10 +81,11 @@ object ChatExport {
 
     private fun message(raw: Raw, order: Order): ChatMessage? {
         val time = time(raw, order) ?: return null
-        val end = raw.body.indexOf(": ").let { if (it < 0 && raw.body.endsWith(":")) raw.body.length - 1 else it }
-        val name = if (end in 1..100) clean(raw.body.take(end)) else ""
-        if (name.isEmpty() || '\n' in name) return ChatMessage(time, null, clean(raw.body))
-        return ChatMessage(time, name, clean(raw.body.drop(end + 1)))
+        val body = raw.body
+        val end = body.indexOf(": ").let { if (it < 0 && body.endsWith(":")) body.length - 1 else it }
+        val name = if (end in 1..100) clean(body.take(end)) else ""
+        if (name.isEmpty() || '\n' in name) return ChatMessage(time, null, clean(body))
+        return ChatMessage(time, name, clean(body.drop(end + 1)))
     }
 
     private val MARK = Regex("[$MARKS]")

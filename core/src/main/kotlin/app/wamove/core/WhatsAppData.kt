@@ -35,14 +35,17 @@ private val APP_FOLDER_NAMES = listOf("WhatsApp", "WhatsApp Business")
  * Restoring over them could replace this phone's chats, so the user has to decide first.
  */
 fun StorageTree.hasOtherWhatsAppData(app: WhatsAppApp, journal: Journal): Boolean =
-    app.folders.any { folder -> stat(folder) != null && holdsFiles(folder) { path, entry -> !journal.wrote(path, entry) } }
+    app.folders.any { folder -> stat(folder) != null && holdsFiles(folder, unreadable = true) { path, entry -> !journal.wrote(path, entry) } }
 
 /** Empty folders and .nomedia markers, which WhatsApp makes on its own, do not count. */
-private fun StorageTree.holdsFiles(folder: String, counts: (String, Entry) -> Boolean = { _, _ -> true }): Boolean {
+/** [unreadable] is the answer when a folder cannot be opened. */
+private fun StorageTree.holdsFiles(folder: String, unreadable: Boolean = false, counts: (String, Entry) -> Boolean = { _, _ -> true }): Boolean {
     val waiting = ArrayDeque(listOf(folder))
     while (waiting.isNotEmpty()) {
         val current = waiting.removeLast()
-        for (entry in list(current).orEmpty()) {
+        val entries = list(current)
+        if (entries == null && unreadable) return true
+        for (entry in entries.orEmpty()) {
             val path = "$current/${entry.name}"
             if (entry.isDirectory) waiting += path else if (entry.size > 0 && entry.name != ".nomedia" && counts(path, entry)) return true
         }
