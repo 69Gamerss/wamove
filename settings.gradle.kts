@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "WaMove"
-include(":core", ":storage", ":probe")
+include(":core", ":storage", ":app", ":probe")
