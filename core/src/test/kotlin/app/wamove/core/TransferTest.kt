@@ -3,6 +3,7 @@ package app.wamove.core
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -171,7 +172,23 @@ class TransferTest {
         val phone = phone(server)
         lateinit var receiver: Receiver
         Journal(journalFile).use { journal ->
-            receiver = Receiver(FileTree(new), phone.pairing, phone.manifest, journal, 20_000, 10) { if (it.bytesDone > 0) receiver.cancel() }
+            val real = FileTree(new)
+            val stopping = object : StorageTree by real {
+                override fun createFile(path: String): OutputStream {
+                    val out = real.createFile(path)
+                    var left = 2_000_000
+                    return object : OutputStream() {
+                        override fun write(b: Int) = out.write(b)
+                        override fun write(b: ByteArray, off: Int, len: Int) {
+                            out.write(b, off, len)
+                            left -= len
+                            if (left < 0) receiver.cancel()
+                        }
+                        override fun close() = out.close()
+                    }
+                }
+            }
+            receiver = Receiver(stopping, phone.pairing, phone.manifest, journal, 20_000, 10)
             assertThrows(CancelledException::class.java) { receiver.run() }
         }
         val kept = File(new, "DCIM/big.mp4$PART_SUFFIX").length()
@@ -258,6 +275,34 @@ class TransferTest {
         assertEquals(old.content(), new.content())
     }
 
+    @Test fun `a newer backup does not replace a file that was here before or was changed since`() {
+        val path = "Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15"
+        val second = "Android/media/com.whatsapp/WhatsApp/Databases/wa.db.crypt15"
+        old.put(path, ByteArray(100) { 1 })
+        old.put(second, ByteArray(100) { 1 })
+        new.put(path, ByteArray(100) { 1 }) // identical, but not ours
+        val phone = phone(server(whatsApp))
+        phone.receive()
+        new.put(second, ByteArray(90) { 5 }) // ours, then changed
+        old.put(path, ByteArray(120) { 2 }, 1_700_000_000_000)
+        old.put(second, ByteArray(120) { 2 }, 1_700_000_000_000)
+
+        val summary = Phone(phone.pairing, phone.pairing.connect().use { it.manifest() }).receive()
+
+        assertEquals(2, summary.failures.count { it.problem == Problem.ALREADY_THERE })
+        assertArrayEquals(ByteArray(100) { 1 }, File(new, path).readBytes())
+        assertArrayEquals(ByteArray(90) { 5 }, File(new, second).readBytes())
+    }
+
+    @Test fun `folders that aim at the wrong place are refused`() {
+        for (bad in listOf(
+            SharedRoot(Kind.FILES, "DCIM", "Android/media/com.whatsapp"), SharedRoot(Kind.FILES, "DCIM", "android/data"),
+            SharedRoot(Kind.FILES, "DCIM", "../x"), SharedRoot(Kind.WHATSAPP, "DCIM", "DCIM"), SharedRoot(Kind.FILES, "DCIM", "WaMove/x"),
+        )) assertThrows(bad.toString(), IOException::class.java) { phone(server(bad)) }
+        old.put("DCIM/a.jpg", ByteArray(1))
+        assertThrows(IOException::class.java) { phone(server(photos, photos)) }
+    }
+
     @Test fun `an old style folder lands where new WhatsApp versions look`() {
         old.put("WhatsApp/Databases/msgstore.db.crypt14", ByteArray(10))
         phone(server(SharedRoot(Kind.WHATSAPP, "WhatsApp", "Android/media/com.whatsapp/WhatsApp"))).receive()
@@ -324,12 +369,12 @@ class TransferTest {
 
     @Test fun `journal survives a cut off last line and odd names`() {
         val file = RemoteFile(0, "x", 5, 6)
-        Journal(journalFile).use { it.finish("a\tb%09\n.jpg", file, "c%\n") }
+        Journal(journalFile).use { it.finish("a\tb%09\n.jpg", file, "c%\n", ByteArray(32)) }
         journalFile.appendText("done\t5\t6\thalf")
         Journal(journalFile).use {
             assertEquals("c%\n", it.copiedAs("a\tb%09\n.jpg", file))
             assertNull(it.copiedAs("half", file))
-            it.finish("next", file, "next")
+            it.finish("next", file, "next", ByteArray(32))
         }
         Journal(journalFile).use { assertEquals("next", it.copiedAs("next", file)) }
     }

@@ -11,7 +11,8 @@ import java.io.FileOutputStream
 class Journal(private val file: File) : Closeable {
     private data class Version(val size: Long, val modified: Long)
 
-    private class Copy(val version: Version, val name: String)
+    /** [hash] is empty when the file was here before and only happened to be identical. */
+    private class Copy(val version: Version, val name: String, val hash: String)
 
     private val done = HashMap<String, Copy>()
     private val started = HashMap<String, Version>()
@@ -27,11 +28,11 @@ class Journal(private val file: File) : Closeable {
 
     private fun load(line: String) {
         val parts = line.split('\t')
-        if (parts.size != 6 || parts[5] != "." ) return
+        if (parts.size != 7 || parts[6] != ".") return
         val version = Version(parts[1].toLongOrNull() ?: return, parts[2].toLongOrNull() ?: return)
         when (parts[0]) {
             "started" -> started[unescape(parts[3])] = version
-            "done" -> done[unescape(parts[3])] = Copy(version, unescape(parts[4]))
+            "done" -> done[unescape(parts[3])] = Copy(version, unescape(parts[4]), parts[5])
         }
     }
 
@@ -39,9 +40,9 @@ class Journal(private val file: File) : Closeable {
     @Synchronized
     fun copiedAs(target: String, file: RemoteFile): String? = done[target]?.takeIf { it.version == file.version() }?.name
 
-    /** True when WaMove itself put a file there, in any version. */
+    /** The SHA-256 of the file WaMove itself put at exactly this place, or null if it did not. */
     @Synchronized
-    fun isOurs(target: String) = target in done
+    fun hashOfOurs(target: String): String? = done[target]?.takeIf { it.hash.isNotEmpty() && it.name == target.substringAfterLast('/') }?.hash
 
     @Synchronized
     fun wasStarted(target: String, file: RemoteFile) = started[target] == file.version()
@@ -49,18 +50,24 @@ class Journal(private val file: File) : Closeable {
     @Synchronized
     fun start(target: String, file: RemoteFile) {
         started[target] = file.version()
-        write("started", file, target, "")
+        write("started", file, target, "", "")
     }
 
     @Synchronized
-    fun finish(target: String, file: RemoteFile, name: String) {
+    fun finish(target: String, file: RemoteFile, name: String, hash: ByteArray) = done(target, file, name, hash.toHex())
+
+    /** The same file was here already, under [name]. */
+    @Synchronized
+    fun matched(target: String, file: RemoteFile, name: String) = done(target, file, name, "")
+
+    private fun done(target: String, file: RemoteFile, name: String, hash: String) {
         started -= target
-        done[target] = Copy(file.version(), name)
-        write("done", file, target, name)
+        done[target] = Copy(file.version(), name, hash)
+        write("done", file, target, name, hash)
     }
 
-    private fun write(event: String, file: RemoteFile, target: String, name: String) {
-        out.write("$event\t${file.size}\t${file.modified}\t${escape(target)}\t${escape(name)}\t.\n")
+    private fun write(event: String, file: RemoteFile, target: String, name: String, hash: String) {
+        out.write("$event\t${file.size}\t${file.modified}\t${escape(target)}\t${escape(name)}\t$hash\t.\n")
         out.flush()
     }
 

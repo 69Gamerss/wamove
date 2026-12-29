@@ -41,6 +41,8 @@ class Identity private constructor(val context: SSLContext, val fingerprint: Byt
 
 internal fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 
+internal fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+
 /** Trusts exactly one certificate: the one whose fingerprint was in the QR code. */
 internal fun pinnedContext(fingerprint: ByteArray): SSLContext {
     val pinned = object : X509TrustManager {

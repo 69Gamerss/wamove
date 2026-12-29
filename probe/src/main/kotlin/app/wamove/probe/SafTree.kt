@@ -79,9 +79,12 @@ class SafTree(private val resolver: ContentResolver, private val treeUri: Uri) :
 
     override fun rename(path: String, newName: String) = DocumentsContract.renameDocument(resolver, uri(path), newName) != null
 
+    override fun move(from: String, to: String) = false
+
     override fun setModified(path: String, millis: Long) = false
 
-    override fun deleteFile(path: String) = DocumentsContract.deleteDocument(resolver, uri(path))
+    override fun deleteFile(path: String) =
+        stat(path)?.isDirectory == false && DocumentsContract.deleteDocument(resolver, uri(path))
 
     override fun deleteEmptyFolder(path: String) =
         list(path)?.isEmpty() == true && DocumentsContract.deleteDocument(resolver, uri(path))

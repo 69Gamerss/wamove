@@ -129,6 +129,11 @@ class Receiver(
         if (needed + SPACE_MARGIN > free) throw NotEnoughSpaceException(needed + SPACE_MARGIN, free)
     }
 
+    private fun checkRoom(needed: Long) {
+        val free = tree.freeBytes() ?: return
+        if (needed > free - SPACE_MARGIN) throw StorageException(NotEnoughSpaceException(needed, free))
+    }
+
     private fun usablePart(target: String, file: RemoteFile): Long =
         if (!journal.wasStarted(target, file)) 0 else tree.stat(target + PART_SUFFIX)?.size?.takeIf { it <= file.size } ?: 0
 
@@ -178,8 +183,7 @@ class Receiver(
     /** True when there is nothing to copy: the same file is here, or something is in the way. */
     private fun isSettled(link: SenderLink, file: RemoteFile): Boolean {
         val target = target(file)
-        if (journal.isOurs(target)) return false
-        val existing = storage { tree.stat(target) } ?: return false
+        if (storage { tree.stat(target) } == null) return false
         val files = manifest.roots[file.root].kind == Kind.FILES
         val candidates = if (files) listOf(target) + numberedNames(target).takeWhile { tree.stat(it) != null } else listOf(target)
         val sameSize = candidates.filter { path -> tree.stat(path)?.let { !it.isDirectory && it.size == file.size } == true }
@@ -187,15 +191,22 @@ class Receiver(
             val hash = link.hash(file)
             val same = hash?.let { sameSize.firstOrNull { path -> storage { tree.hash(path).digest() }.contentEquals(hash) } }
             if (same != null) {
-                journal.finish(target, file, same.substringAfterLast('/'))
+                // Ours stays ours. Anything else was here before and must never be replaced later.
+                if (!isUntouchedCopy(target)) journal.matched(target, file, same.substringAfterLast('/'))
                 countDone(file.size) { alreadyThere++ }
                 return true
             }
         }
-        if (files && !existing.isDirectory) return false // saved under another name
-        if (files) return false
+        if (files) return false // it gets another name
+        if (isUntouchedCopy(target)) return false // a newer version takes its place
         fail(file, Problem.ALREADY_THERE)
         return true
+    }
+
+    /** True when WaMove wrote the file at this place and nobody changed it since. */
+    private fun isUntouchedCopy(target: String): Boolean {
+        val hash = journal.hashOfOurs(target) ?: return false
+        return tree.stat(target)?.isDirectory == false && storage { tree.hash(target).digest() }.toHex() == hash
     }
 
     /** False when what arrived is not what was sent. */
@@ -205,6 +216,7 @@ class Receiver(
         val folder = target.substringBeforeLast('/')
         // The file may have changed since the list was made. Then this is the newer version.
         val current = file.copy(size = incoming.size, modified = incoming.modified)
+        if (current.size > file.size) checkRoom(current.size)
         val digest = MessageDigest.getInstance("SHA-256")
         var length = 0L
         val out = storage {
@@ -236,9 +248,9 @@ class Receiver(
             storage { tree.deleteFile(part) }
             return false
         }
-        val name = storage { putInPlace(file, target, part) }
+        val name = storage { putInPlace(file, target, part) } ?: return true
         tree.setModified("$folder/$name", current.modified)
-        journal.finish(target, current, name)
+        journal.finish(target, current, name, hash)
         written += "$folder/$name"
         copied++
         progress = progress.copy(filesDone = progress.filesDone + 1)
@@ -251,10 +263,19 @@ class Receiver(
         if (length >= SYNC_FROM) (out as? FileOutputStream)?.fd?.sync()
     }
 
-    private fun putInPlace(file: RemoteFile, target: String, part: String): String {
+    /** Returns the name used, or null when a WhatsApp file that is not ours is in the way. */
+    private fun putInPlace(file: RemoteFile, target: String, part: String): String? {
         val own = target.substringAfterLast('/')
         // Only a file from an earlier round of this transfer may be replaced, and only by its newer version.
-        if (journal.isOurs(target) && manifest.roots[file.root].kind == Kind.WHATSAPP) tree.deleteFile(target)
+        if (manifest.roots[file.root].kind == Kind.WHATSAPP && tree.stat(target) != null) {
+            if (!isUntouchedCopy(target)) {
+                tree.deleteFile(part)
+                failures += Failure(target, Problem.ALREADY_THERE)
+                progress = progress.copy(filesDone = progress.filesDone + 1)
+                return null
+            }
+            tree.deleteFile(target)
+        }
         val name = when {
             tree.stat(target) == null -> own
             else -> numberedNames(target).first { tree.stat(it) == null }.substringAfterLast('/').also { renamed++ }

@@ -10,6 +10,14 @@ enum class Kind { WHATSAPP, FILES }
 /** A folder the old phone offers. [target] is where it belongs on the new phone. */
 data class SharedRoot(val kind: Kind, val source: String, val target: String)
 
+/** The other phone chooses the names, so WhatsApp files may only go to WhatsApp and nothing else may go near it. */
+internal fun SharedRoot.isAllowed(): Boolean = isSafePath(target) && when (kind) {
+    Kind.WHATSAPP -> WhatsAppApp.entries.any { app ->
+        target == app.folders.first() || target == "${app.folders.first()}/${app.folders.last()}"
+    }
+    Kind.FILES -> target.substringBefore('/').lowercase() !in setOf("android", "wamove")
+}
+
 /** A file on the old phone. [path] is relative to its root. */
 data class RemoteFile(val root: Int, val path: String, val size: Long, val modified: Long)
 

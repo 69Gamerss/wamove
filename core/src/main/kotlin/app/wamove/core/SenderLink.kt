@@ -78,13 +78,19 @@ class SenderLink internal constructor(
         output.writeByte(Wire.LIST)
         output.flush()
         val roots = List(input.readInt().also { if (it !in 0..1000) throw IOException("Bad list") }) { input.readRoot() }
-        if (roots.any { !isSafePath(it.target) }) throw IOException("The other phone sent an unsafe folder name")
+        if (!roots.all(SharedRoot::isAllowed)) throw IOException("The other phone sent an unsafe folder name")
         val files = ArrayList<RemoteFile>()
+        val targets = HashSet<String>()
+        var total = 0L
         while (input.readByte().toInt() == 1) {
             val file = RemoteFile(input.readInt(), input.readUTF(), input.readLong(), input.readLong())
             if (file.root !in roots.indices || !isSafePath(file.path) || file.size < 0) {
                 throw IOException("The other phone sent an unsafe file name")
             }
+            total += file.size
+            if (total < 0) throw IOException("The other phone sent impossible sizes")
+            // Android's shared storage does not tell upper and lower case apart.
+            if (!targets.add("${roots[file.root].target}/${file.path}".lowercase())) throw IOException("The other phone sent a file twice")
             files += file
             onFile(files.size)
         }
@@ -110,14 +116,16 @@ class SenderLink internal constructor(
         /** Returns the hash of the whole file, or null when the old phone could not read on. */
         fun read(onData: (ByteArray, Int) -> Unit): ByteArray? {
             val buffer = ByteArray(Wire.BUFFER)
+            var left = size - offset
             while (true) {
                 val count = input.readInt()
                 when {
                     count == Wire.WORKING -> continue
-                    count == Wire.END -> return input.readBytes(32)
+                    count == Wire.END && left == 0L -> return input.readBytes(32)
                     count == Wire.ABORTED -> return null
-                    count !in 1..buffer.size -> throw IOException("Bad block")
+                    count !in 1..minOf(left, buffer.size.toLong()) -> throw IOException("Bad block")
                 }
+                left -= count
                 input.readFully(buffer, 0, count)
                 onData(buffer, count)
             }
@@ -139,7 +147,9 @@ class SenderLink internal constructor(
         output.flush()
         for (request in requests) {
             val there = input.readByte().toInt() == Wire.OK
-            each(request, if (there) Incoming(input.readLong(), input.readLong(), input.readLong()) else null)
+            val incoming = if (there) Incoming(input.readLong(), input.readLong(), input.readLong()) else null
+            if (incoming != null && incoming.offset !in 0..incoming.size) throw IOException("Bad answer")
+            each(request, incoming)
         }
     }
 

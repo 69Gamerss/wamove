@@ -37,8 +37,10 @@ class SendServer(
     private val identity = Identity.create()
     private val token = random()
     private val lock = Any()
-    private var tokenUsed = false
-    private val sessions = mutableListOf<ByteArray>()
+
+    /** Secrets handed out but not confirmed yet. One of them can become [session], once. */
+    private val pending = mutableListOf<ByteArray>()
+    private var session: ByteArray? = null
 
     private val server = ServerSocket().apply {
         reuseAddress = true
@@ -126,27 +128,33 @@ class SendServer(
         if (input.readInt() != Wire.MAGIC) return false
         val secret = input.readBytes(Wire.SECRET_BYTES)
         val name = input.readUTF().take(60)
-        val answer = synchronized(lock) {
-            when {
-                sessions.any { MessageDigest.isEqual(it, secret) } -> Wire.ACCEPTED_SESSION
-                !tokenUsed && MessageDigest.isEqual(token, secret) -> Wire.ACCEPTED_TOKEN
-                else -> Wire.REFUSED
-            }
+        val answer = when {
+            confirm(secret) -> Wire.ACCEPTED_SESSION
+            synchronized(lock) { session == null } && MessageDigest.isEqual(token, secret) -> Wire.ACCEPTED_TOKEN
+            else -> Wire.REFUSED
         }
         output.writeByte(answer)
         if (answer == Wire.ACCEPTED_TOKEN) {
-            val session = random()
-            synchronized(lock) { sessions += session }
-            output.write(session)
+            val fresh = random()
+            synchronized(lock) { pending += fresh }
+            output.write(fresh)
             output.flush()
             input.readByte()
-            val first = synchronized(lock) { (!tokenUsed).also { if (it) { tokenUsed = true; sessions.retainAll { s -> s === session } } } }
-            if (!first) return false
+            if (!confirm(fresh)) return false
         }
         output.flush()
         if (answer == Wire.REFUSED) return false
         listener.onPaired(name)
         return true
+    }
+
+    /** True for the one paired phone. The first pending secret to come back becomes the session and ends all others. */
+    private fun confirm(secret: ByteArray): Boolean = synchronized(lock) {
+        session?.let { return MessageDigest.isEqual(it, secret) }
+        if (pending.none { MessageDigest.isEqual(it, secret) }) return false
+        session = secret
+        pending.clear()
+        true
     }
 
     private fun sendList(output: DataOutputStream) {
@@ -232,22 +240,24 @@ class SendServer(
             output.writeLong(offset)
             output.writeLong(now.size)
             output.writeLong(now.modified)
-            val sent = send(file, offset, output)
+            val sent = send(file, offset, now.size, output)
             output.writeInt(if (sent == null) Wire.ABORTED else Wire.END)
             if (sent != null) output.write(sent)
         }
     }
 
     /** Hashes the part the other phone already has, sends the rest, and returns the hash of the whole file. */
-    private fun send(file: InputStream, offset: Long, output: DataOutputStream): ByteArray? {
+    private fun send(file: InputStream, offset: Long, size: Long, output: DataOutputStream): ByteArray? {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(Wire.BUFFER)
         val working = working(output)
         var skip = offset
-        while (true) {
-            val room = if (skip > 0) minOf(skip, buffer.size.toLong()).toInt() else buffer.size
+        var left = size
+        while (left > 0) {
+            val room = minOf(if (skip > 0) skip else left, buffer.size.toLong()).toInt()
             val count = reading { file.read(buffer, 0, room) } ?: return null
-            if (count < 0) return if (skip > 0) null else digest.digest()
+            if (count < 0) return null // shorter than announced
+            left -= count
             digest.update(buffer, 0, count)
             if (skip > 0) {
                 skip -= count
@@ -258,6 +268,7 @@ class SendServer(
                 listener.onSent(count)
             }
         }
+        return digest.digest()
     }
 
     /** Keeps "this file cannot be read" apart from "the connection is gone", which stops everything. */

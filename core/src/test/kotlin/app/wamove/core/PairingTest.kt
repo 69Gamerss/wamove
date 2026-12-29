@@ -50,6 +50,24 @@ class PairingTest {
         first.connect().use { it.manifest() }
     }
 
+    @Test fun `of two phones racing with the same token only one gets in`() {
+        val code = server().code()
+        val phones = List(6) { Pairing(code, "p$it") }
+        val inside = java.util.concurrent.CopyOnWriteArrayList<Pairing>()
+        phones.map { phone ->
+            kotlin.concurrent.thread {
+                try {
+                    phone.connect().use { it.manifest() }
+                    inside += phone
+                } catch (_: IOException) {
+                }
+            }
+        }.forEach { it.join() }
+        assertEquals(1, inside.size)
+        // A loser that holds an unconfirmed secret cannot come back with it.
+        assertEquals(1, phones.count { try { it.connect().use { link -> link.manifest() }; true } catch (_: IOException) { false } })
+    }
+
     @Test fun `a wrong token is refused`() {
         val code = server().code()
         val wrong = PairingCode(code.addresses, code.port, ByteArray(32), code.fingerprint)
