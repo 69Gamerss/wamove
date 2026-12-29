@@ -49,7 +49,7 @@ class TransferTest {
     private fun File.content() = walkTopDown().filter { it.isFile }.associate { it.relativeTo(this).invariantSeparatorsPath to sha256(it.readBytes()).toList() }
 
     private fun server(vararg roots: SharedRoot, tree: StorageTree = FileTree(old)) =
-        SendServer(tree, roots.toList()).also { it.start(); closing += it }
+        SendServer(tree, roots.toList(), DEVICE).also { it.start(); closing += it }
 
     private class Phone(val pairing: Pairing, val manifest: Manifest)
 
@@ -109,7 +109,7 @@ class TransferTest {
         repeat(200) { old.put("DCIM/Camera/$it.jpg", Random(it).nextBytes(it * 10)) }
         val before = old.content()
         val finished = AtomicInteger()
-        val server = SendServer(FileTree(old), listOf(whatsApp, photos), listener = object : SendServer.Listener {
+        val server = SendServer(FileTree(old), listOf(whatsApp, photos), DEVICE, listener = object : SendServer.Listener {
             override fun onFinished() { finished.incrementAndGet() }
         }).also { it.start(); closing += it }
 
@@ -131,7 +131,7 @@ class TransferTest {
         old.put("DCIM/big.mp4", Random(1).nextBytes(12_000_000))
         old.put("DCIM/small.jpg", Random(2).nextBytes(1000))
         val sent = AtomicLong()
-        val server = SendServer(FileTree(old), listOf(photos), listener = object : SendServer.Listener {
+        val server = SendServer(FileTree(old), listOf(photos), DEVICE, listener = object : SendServer.Listener {
             override fun onSent(bytes: Int) { sent.addAndGet(bytes.toLong()) }
         }).also { it.start(); closing += it }
         val first = phone(server)
@@ -166,7 +166,7 @@ class TransferTest {
     @Test fun `resumes from the byte where an earlier run was stopped`() {
         old.put("DCIM/big.mp4", Random(1).nextBytes(8_000_000))
         val sent = AtomicLong()
-        val server = SendServer(FileTree(old), listOf(photos), listener = object : SendServer.Listener {
+        val server = SendServer(FileTree(old), listOf(photos), DEVICE, listener = object : SendServer.Listener {
             override fun onSent(bytes: Int) { sent.addAndGet(bytes.toLong()) }
         }).also { it.start(); closing += it }
         val phone = phone(server)
@@ -397,5 +397,46 @@ class TransferTest {
         assertEquals(0, meter.bytesPerSecond(1000))
         assertNull(SpeedMeter.secondsLeft(10, 0))
         assertEquals(4L, SpeedMeter.secondsLeft(2000, 500))
+    }
+
+    @Test fun `continuing is told apart from WhatsApp data of someone else`() {
+        val path = "Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15"
+        old.put(path, ByteArray(100) { 1 })
+        val phone = phone(server(whatsApp))
+        phone.receive()
+        val tree = FileTree(new)
+        fun other(journal: File) = Journal(journal).use { tree.hasOtherWhatsAppData(WhatsAppApp.MESSENGER, it) }
+
+        assertFalse(other(journalFile))
+        assertTrue("another old phone", other(File(temp.root, "journal of another phone")))
+        new.put(path, ByteArray(100) { 1 }, 1_700_000_000_000)
+        assertTrue("WhatsApp made a new backup", other(journalFile))
+    }
+
+    @Test fun `impossible sizes are refused`() {
+        old.put("DCIM/a.jpg", ByteArray(1))
+        old.put("DCIM/b.jpg", ByteArray(1))
+        val real = FileTree(old)
+        for (size in listOf(Long.MAX_VALUE - 1000, Long.MAX_VALUE / 2, -1)) {
+            val lying = object : StorageTree by real {
+                override fun list(path: String) = real.list(path)?.map { if (it.isDirectory) it else it.copy(size = size) }
+            }
+            assertThrows(IOException::class.java) { phone(server(photos, tree = lying)) }
+        }
+    }
+
+    @Test fun `trash and thumbnails stay behind`() {
+        for (name in listOf("a.jpg", ".trashed-1-b.jpg", ".pending-1-c.jpg", ".thumbnails/d.jpg")) old.put("DCIM/$name", ByteArray(1))
+        assertEquals(listOf("a.jpg"), phone(server(photos)).manifest.files.map { it.path })
+    }
+
+    @Test fun `folders inside chosen folders are not sent twice`() {
+        assertEquals(listOf("DCIM", "DCIMx", "Music/a"), withoutNested(listOf("DCIM/Camera", "DCIM", "dcim", "DCIMx", "Music/a")))
+        assertTrue(canShare("Music/a"))
+        for (bad in listOf("", "Android", "Andr\u200Boid/media", "\uFF21ndroid", "And\u3164roid", "a\uFE0Fndroid", "Android/media/com.whatsapp", "WaMove")) assertFalse(bad, canShare(bad))
+    }
+
+    private companion object {
+        val DEVICE = Device("0123456789abcdef", "Old phone")
     }
 }

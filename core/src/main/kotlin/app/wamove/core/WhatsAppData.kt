@@ -30,13 +30,21 @@ private fun StorageTree.newestBackup(folder: String): Backup? {
 
 private val APP_FOLDER_NAMES = listOf("WhatsApp", "WhatsApp Business")
 
+/**
+ * True when this phone has WhatsApp files that [journal]'s transfer did not write, or that changed since.
+ * Restoring over them could replace this phone's chats, so the user has to decide first.
+ */
+fun StorageTree.hasOtherWhatsAppData(app: WhatsAppApp, journal: Journal): Boolean =
+    app.folders.any { folder -> stat(folder) != null && holdsFiles(folder) { path, entry -> !journal.wrote(path, entry) } }
+
 /** Empty folders and .nomedia markers, which WhatsApp makes on its own, do not count. */
-private fun StorageTree.holdsFiles(folder: String): Boolean {
+private fun StorageTree.holdsFiles(folder: String, counts: (String, Entry) -> Boolean = { _, _ -> true }): Boolean {
     val waiting = ArrayDeque(listOf(folder))
     while (waiting.isNotEmpty()) {
         val current = waiting.removeLast()
         for (entry in list(current).orEmpty()) {
-            if (entry.isDirectory) waiting += "$current/${entry.name}" else if (entry.size > 0 && entry.name != ".nomedia") return true
+            val path = "$current/${entry.name}"
+            if (entry.isDirectory) waiting += path else if (entry.size > 0 && entry.name != ".nomedia" && counts(path, entry)) return true
         }
     }
     return false
@@ -47,8 +55,11 @@ private fun StorageTree.holdsFiles(folder: String): Boolean {
  * When Android refuses to move, everything is copied and compared first and only then removed.
  */
 fun StorageTree.setAside(app: WhatsAppApp, stamp: String): String {
-    val folder = app.folders.first()
-    val place = "$SAVED_FOLDER/$stamp/${app.packageName}"
+    for (folder in app.folders) if (stat(folder) != null) setAside(folder, "$SAVED_FOLDER/$stamp/$folder")
+    return "$SAVED_FOLDER/$stamp"
+}
+
+private fun StorageTree.setAside(folder: String, place: String) {
     if (stat(place) != null) throw IOException("$place already exists")
     createFolders(place)
     val entries = list(folder) ?: throw IOException("Could not open $folder")
@@ -68,7 +79,6 @@ fun StorageTree.setAside(app: WhatsAppApp, stamp: String): String {
         }
         for ((path, _) in files) if (!deleteFile(path)) throw IOException("Could not remove $path after saving it")
     }
-    return place
 }
 
 const val SAVED_FOLDER = "WaMove/Saved WhatsApp"
@@ -89,8 +99,9 @@ fun StorageTree.sizeOf(folder: String): FolderSize {
     while (waiting.isNotEmpty()) {
         val current = waiting.removeLast()
         for (entry in list(current).orEmpty()) {
+            if (isSkipped(Kind.FILES, entry.name)) continue
             if (entry.isDirectory) {
-                if (entry.name != ".thumbnails") waiting += "$current/${entry.name}"
+                waiting += "$current/${entry.name}"
             } else {
                 files++
                 bytes += entry.size

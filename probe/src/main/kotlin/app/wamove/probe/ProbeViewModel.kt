@@ -18,6 +18,7 @@ import app.wamove.core.ReadProbe
 import app.wamove.core.StorageTree
 import app.wamove.core.Verdict
 import app.wamove.core.WhatsAppApp
+import app.wamove.storage.SafTree
 import app.wamove.core.WriteProbe
 import app.wamove.core.verdict
 import java.time.LocalDateTime

@@ -49,10 +49,10 @@ class WhatsAppDataTest {
 
         val place = tree.setAside(WhatsAppApp.MESSENGER, "2026-12-30 1005")
 
-        val saved = File(temp.root, "$place/WhatsApp/Databases/msgstore.db.crypt15")
+        val saved = File(temp.root, "$place/$base/WhatsApp/Databases/msgstore.db.crypt15")
         assertEquals(1234, saved.length())
         assertEquals(1_650_000_000_000, saved.lastModified())
-        assertTrue(File(temp.root, "$place/WhatsApp/Media/a.jpg").exists())
+        assertTrue(File(temp.root, "$place/$base/WhatsApp/Media/a.jpg").exists())
         assertNull(tree.findWhatsApp(WhatsAppApp.MESSENGER))
     }
 

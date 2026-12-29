@@ -1,4 +1,4 @@
-package app.wamove.probe
+package app.wamove.storage
 
 import android.content.pm.ProviderInfo
 import android.database.Cursor

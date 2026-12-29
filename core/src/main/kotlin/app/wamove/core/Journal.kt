@@ -44,6 +44,14 @@ class Journal(private val file: File) : Closeable {
     @Synchronized
     fun hashOfOurs(target: String): String? = done[target]?.takeIf { it.hash.isNotEmpty() && it.name == target.substringAfterLast('/') }?.hash
 
+    /** True for a file this transfer put at [path], or is in the middle of, as long as nobody changed it. */
+    @Synchronized
+    fun wrote(path: String, entry: Entry): Boolean {
+        if (path.endsWith(PART_SUFFIX)) return path.removeSuffix(PART_SUFFIX) in started
+        val copy = done[path]?.takeIf { it.hash.isNotEmpty() } ?: return false
+        return copy.version.size == entry.size && kotlin.math.abs(copy.version.modified - entry.modified) <= 2_000
+    }
+
     @Synchronized
     fun wasStarted(target: String, file: RemoteFile) = started[target] == file.version()
 

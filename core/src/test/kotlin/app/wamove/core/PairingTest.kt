@@ -16,7 +16,7 @@ class PairingTest {
 
     private val servers = mutableListOf<SendServer>()
 
-    private fun server() = SendServer(FileTree(temp.root), emptyList()).also { it.start(); servers += it }
+    private fun server() = SendServer(FileTree(temp.root), emptyList(), Device("0123456789abcdef", "Old")).also { it.start(); servers += it }
 
     @After fun stop() = servers.forEach { it.close() }
 

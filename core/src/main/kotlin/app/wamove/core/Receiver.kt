@@ -67,6 +67,9 @@ class Receiver(
         link?.close()
     }
 
+    /** Throws [NotEnoughSpaceException]. Meant for before anything on this phone is moved out of the way. */
+    fun checkSpace() = checkSpace(manifest.files.filter { journal.copiedAs(target(it), it) == null })
+
     fun run(): Summary {
         val waiting = ArrayDeque(manifest.files)
         val attempts = HashMap<RemoteFile, Int>()

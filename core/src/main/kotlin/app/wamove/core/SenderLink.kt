@@ -77,6 +77,8 @@ class SenderLink internal constructor(
     fun manifest(onFile: (count: Int) -> Unit = {}): Manifest {
         output.writeByte(Wire.LIST)
         output.flush()
+        val device = Device(input.readUTF(), input.readUTF().take(60))
+        if (!device.id.matches(Regex("[0-9a-f]{16,64}"))) throw IOException("Bad device")
         val roots = List(input.readInt().also { if (it !in 0..1000) throw IOException("Bad list") }) { input.readRoot() }
         if (!roots.all(SharedRoot::isAllowed)) throw IOException("The other phone sent an unsafe folder name")
         val files = ArrayList<RemoteFile>()
@@ -88,13 +90,13 @@ class SenderLink internal constructor(
                 throw IOException("The other phone sent an unsafe file name")
             }
             total += file.size
-            if (total < 0) throw IOException("The other phone sent impossible sizes")
+            if (total !in 0..Long.MAX_VALUE / 2) throw IOException("The other phone sent impossible sizes")
             // Android's shared storage does not tell upper and lower case apart.
             if (!targets.add("${roots[file.root].target}/${file.path}".lowercase())) throw IOException("The other phone sent a file twice")
             files += file
             onFile(files.size)
         }
-        return Manifest(roots, files, input.readInt())
+        return Manifest(device, roots, files, input.readInt())
     }
 
     fun hash(file: RemoteFile): ByteArray? {

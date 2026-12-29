@@ -15,13 +15,23 @@ internal fun SharedRoot.isAllowed(): Boolean = isSafePath(target) && when (kind)
     Kind.WHATSAPP -> WhatsAppApp.entries.any { app ->
         target == app.folders.first() || target == "${app.folders.first()}/${app.folders.last()}"
     }
-    Kind.FILES -> target.substringBefore('/').lowercase() !in setOf("android", "wamove")
+    Kind.FILES -> lettersOf(target.substringBefore('/')) !in setOf("android", "wamove")
 }
+
+/**
+ * Android's storage ignores case and some invisible characters, so "Andr\u200Boid" can open "Android". Only the plain
+ * letters are compared. That also turns away "Android 2", which is a small price.
+ */
+private fun lettersOf(name: String) =
+    java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).lowercase().filter { it in 'a'..'z' }
 
 /** A file on the old phone. [path] is relative to its root. */
 data class RemoteFile(val root: Int, val path: String, val size: Long, val modified: Long)
 
-data class Manifest(val roots: List<SharedRoot>, val files: List<RemoteFile>, val closedFolders: Int)
+/** The phone the files come from. [id] is random, made once per installation. */
+data class Device(val id: String, val name: String)
+
+data class Manifest(val device: Device, val roots: List<SharedRoot>, val files: List<RemoteFile>, val closedFolders: Int)
 
 /** The other phone turned this one away. Trying again does not help. */
 class NotPairedException : IOException("The other phone did not accept this pairing code")
@@ -29,6 +39,17 @@ class NotPairedException : IOException("The other phone did not accept this pair
 /** Paths come from the other phone, so they must not be able to point anywhere else. */
 fun isSafePath(path: String): Boolean =
     path.isNotEmpty() && '\u0000' !in path && '\\' !in path && path.split('/').none { it.isEmpty() || it == "." || it == ".." }
+
+/** Leftovers of WaMove and, among photos, thumbnails and files that are in the trash or not finished. */
+internal fun isSkipped(kind: Kind, name: String) = name.endsWith(PART_SUFFIX) || name.startsWith("wamove-probe-") ||
+    kind == Kind.FILES && (name == ".thumbnails" || name.startsWith(".trashed-") || name.startsWith(".pending-"))
+
+/** Leaves out folders that are inside another folder of the list, so that no file is sent twice. */
+fun withoutNested(folders: Collection<String>): List<String> = folders.distinctBy { it.lowercase() }
+    .filter { folder -> folders.none { folder.lowercase().startsWith("${it.lowercase()}/") } }
+
+/** Folders the new phone would accept as ordinary files. */
+fun canShare(folder: String) = SharedRoot(Kind.FILES, folder, folder).isAllowed()
 
 const val PART_SUFFIX = ".wamove-part"
 

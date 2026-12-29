@@ -24,6 +24,7 @@ import kotlin.concurrent.thread
 class SendServer(
     private val tree: StorageTree,
     private val roots: List<SharedRoot>,
+    private val device: Device,
     port: Int = 0,
     private val listener: Listener = object : Listener {},
 ) : Closeable {
@@ -93,7 +94,7 @@ class SendServer(
     private fun serve(plain: Socket) {
         plain.soTimeout = Wire.HANDSHAKE_TIMEOUT
         plain.tcpNoDelay = true
-        val socket = identity.context.socketFactory.createSocket(plain, null, plain.port, true) as SSLSocket
+        val socket = identity.context.socketFactory.createSocket(plain, plain.inetAddress.hostAddress, plain.port, true) as SSLSocket
         socket.useClientMode = false
         socket.enabledProtocols = socket.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
         socket.startHandshake()
@@ -158,6 +159,8 @@ class SendServer(
     }
 
     private fun sendList(output: DataOutputStream) {
+        output.writeUTF(device.id)
+        output.writeUTF(device.name)
         output.writeInt(roots.size)
         roots.forEach(output::writeRoot)
         var closed = 0
@@ -172,9 +175,9 @@ class SendServer(
                 }
                 for (entry in entries) {
                     val path = if (folder.isEmpty()) entry.name else "$folder/${entry.name}"
-                    if (isLeftOver(entry.name) || !isSafePath(path)) continue
+                    if (isSkipped(root.kind, entry.name) || !isSafePath(path)) continue
                     if (entry.isDirectory) {
-                        if (root.kind == Kind.WHATSAPP || entry.name != ".thumbnails") waiting += path
+                        waiting += path
                     } else {
                         output.writeByte(1)
                         output.writeInt(index)
@@ -188,8 +191,6 @@ class SendServer(
         output.writeByte(0)
         output.writeInt(closed)
     }
-
-    private fun isLeftOver(name: String) = name.endsWith(PART_SUFFIX) || name.startsWith("wamove-probe-")
 
     /** Null for anything outside the offered folders. */
     private fun resolve(root: Int, path: String): String? =
