@@ -1,0 +1,2 @@
+First version. Moves WhatsApp data, photos and videos from one Android phone to another.
+גרסה ראשונה. מעבירה נתוני WhatsApp, תמונות וסרטונים מטלפון Android אחד לאחר.

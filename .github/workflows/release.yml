@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # To publish the release.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache here: a signed build uses nothing another run left behind.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Compare the tag with the version in the app
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! grep -qxF "        versionName = \"$version\"" app/build.gradle.kts; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName in app/build.gradle.kts"; exit 1
+          fi
+          if [ ! -s "whats-new/$version.txt" ]; then
+            echo "::error::whats-new/$version.txt is missing"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Tests and lint
+        run: ./gradlew test lintRelease --console=plain
+
+      - name: Build and sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Add the signing secrets first, see docs/SIGNING.md"; exit 1
+          fi
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.keystore" keystore.properties' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\n' \
+            "$RUNNER_TEMP/release.keystore" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" > keystore.properties
+          # Without the configuration cache, which would write the password to disk.
+          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain
+
+      - name: Check the signature and make the checksum
+        run: |
+          mkdir out
+          cp app/build/outputs/apk/release/app-release.apk "out/WaMove-$VERSION.apk"
+          cp "whats-new/$VERSION.txt" out/whats-new.txt
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "${tools}apksigner" verify --print-certs "out/WaMove-$VERSION.apk"
+          cd out && sha256sum "WaMove-$VERSION.apk" | tee "WaMove-$VERSION.apk.sha256"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { cat out/whats-new.txt; printf '\nSHA-256: `%s`\n' "$(cut -d' ' -f1 "out/WaMove-$VERSION.apk.sha256")"; } > notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "WaMove $VERSION" --notes-file notes.md
