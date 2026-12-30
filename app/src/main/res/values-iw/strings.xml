@@ -196,4 +196,8 @@
     <string name="conflict_no_backup">לא נמצא גיבוי צ׳אטים בטלפון הזה. אם בוחרים בצ׳אטים של הטלפון הישן, הצ׳אטים שבטלפון הזה יאבדו. אם הם נחוצים, קודם יש ליצור גיבוי ב-WhatsApp.</string>
     <string name="restore_no_uninstall">אין להסיר עכשיו את %1$s או לנקות את האחסון שלה. Android תמחק את הגיבוי שהועתק.</string>
     <string name="restore_not_offered">לא הוצע שחזור? יש להסיר את %1$s, להתקין מחדש בלי לפתוח ולהפעיל שוב את ההעברה. תמונות שכבר נמצאות כאן ידולגו.</string>
+    <string name="shared_title">להוסיף לארכיון הצ׳אטים?</string>
+    <string name="shared_body">אפליקציה אחרת שיתפה את זה. אם כבר יש בארכיון צ׳אט בשם הזה, ההודעות ישולבו.</string>
+    <string name="add">הוספה</string>
+    <string name="archive_full">לא הכול נוסף, כי הארכיון מלא. יש למחוק צ׳אט שכבר לא נחוץ ואז להוסיף שוב את הקובץ.</string>
 </resources>

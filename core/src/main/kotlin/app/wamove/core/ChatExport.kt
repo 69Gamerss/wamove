@@ -25,11 +25,13 @@ object ChatExport {
         val body get() = text.toString()
     }
 
-    fun parse(lines: Sequence<String>): ParsedChat {
+    /** Throws [ArchiveFullException] as soon as there are more than [maxMessages]. */
+    fun parse(lines: Sequence<String>, maxMessages: Int = Int.MAX_VALUE): ParsedChat {
         val raws = mutableListOf<Raw>()
         for (line in lines) {
             val clean = line.trimStart { it in "\u200e\u200f\ufeff" }
             val start = start(clean)
+            if (start != null && raws.size >= maxMessages) throw ArchiveFullException()
             if (start != null) raws += start else raws.lastOrNull()?.let { it.text.append('\n').append(line) }
         }
         val (order, guessed) = order(raws)

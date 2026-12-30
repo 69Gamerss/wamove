@@ -150,6 +150,15 @@ class ScreenTest {
 
     @Test fun archive() = show("archive") { ArchiveScreen(Archive(loading = false, chats = listOf(chat), added = 1, refused = 1), {}, {}, {}, {}) }
 
+    @Test fun `shared files are added only after a yes`() {
+        val answers = mutableListOf<Boolean>()
+        compose.setContent { WaMoveTheme { SharedDialog(Shared(List(7) { android.net.Uri.EMPTY }, listOf("WhatsApp Chat with דנה.txt"))) { answers += it } } }
+        compose.onNodeWithText("WhatsApp Chat with דנה.txt\n+6", substring = true).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Add").performClick()
+        assertEquals(listOf(false, true), answers)
+    }
+
     @Test fun chat() = show("chat") { ChatScreen(chat, Archive(loading = false, chats = listOf(chat)), {}, {}, {}, {}) }
 
     @Test fun about() = show("about") { AboutScreen("0.1", UpdateState.Available("0.2", "Faster copying."), 0f, {}, {}, {}, {}) }

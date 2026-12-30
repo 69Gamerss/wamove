@@ -199,4 +199,8 @@
     <string name="conflict_no_backup">No chat backup was found on this phone. If you use the old phone\'s chats, the chats on this phone are lost. Make a backup in WhatsApp first if you need them.</string>
     <string name="restore_no_uninstall">Do not uninstall %1$s or clear its storage now. Android would delete the copied backup.</string>
     <string name="restore_not_offered">No restore offered? Uninstall %1$s, install it again without opening it, then run the transfer again. Photos that are already here are skipped.</string>
+    <string name="shared_title">Add to the chat archive?</string>
+    <string name="shared_body">Another app shared this. If a chat with this name is already in the archive, the messages are combined.</string>
+    <string name="add">Add</string>
+    <string name="archive_full">Not everything was added, because the archive is full. Delete a chat you no longer need, then add the file again.</string>
 </resources>

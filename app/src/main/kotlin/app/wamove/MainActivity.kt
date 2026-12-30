@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             else -> return
         }
         // Only what other apps share. A file:// address could point into this app's own data.
-        model.addExports(files.filter { it.scheme == "content" && it.authority != "$packageName.files" })
+        model.askToAdd(files.filter { it.scheme == "content" && it.authority != "$packageName.files" })
     }
 
     @Composable
@@ -91,6 +91,8 @@ class MainActivity : ComponentActivity() {
             }
             Screen.ABOUT -> AboutScreen(model.installed, model.update, model.downloaded, model::checkForUpdate, model::downloadUpdate, ::install, back)
         }
+
+        model.shared?.let { SharedDialog(it, model::answerShared) }
 
         if (askToStop && busy) {
             Ask(

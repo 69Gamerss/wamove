@@ -52,6 +52,17 @@ class ChatLibraryTest {
         assertEquals(0, temp.root.list()!!.size)
     }
 
+    @Test fun `the limits count everything already stored, and deleting makes room`() {
+        val line = "28/12/2026, 10:00 - Dana: a\n"
+        for (small in listOf(ChatLibrary(temp.newFolder(), maxMessages = 5), ChatLibrary(temp.newFolder(), maxBytes = line.length * 5L))) {
+            small.add("A.txt", line.repeat(3).byteInputStream())
+            org.junit.Assert.assertThrows(ArchiveFullException::class.java) { small.add("B.txt", line.repeat(3).byteInputStream()) }
+            assertEquals(listOf("A"), small.chats().map { it.name })
+            small.delete("A")
+            assertEquals("B", small.add("B.txt", line.repeat(3).byteInputStream()))
+        }
+    }
+
     @Test fun `renaming to an existing name combines, deleting removes`() {
         add("WhatsApp Chat with Dana.txt", "28/12/2026, 10:00 - Dana: a")
         add("WhatsApp Chat with Dana Cohen.txt", "28/12/2026, 10:01 - Dana: b")

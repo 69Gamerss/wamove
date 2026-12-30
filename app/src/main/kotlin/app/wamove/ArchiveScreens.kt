@@ -42,6 +42,16 @@ private val DAY: DateTimeFormatter get() = DateTimeFormatter.ofLocalizedDate(For
 private val TIME: DateTimeFormatter get() = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 @Composable
+fun SharedDialog(shared: Shared, onAnswer: (Boolean) -> Unit) {
+    val more = shared.files.size - shared.names.size
+    Ask(
+        stringResource(R.string.shared_title),
+        shared.names.joinToString("\n") + (if (more > 0) "\n+$more" else "") + "\n\n" + stringResource(R.string.shared_body),
+        stringResource(R.string.add), stringResource(R.string.cancel), { onAnswer(true) }, { onAnswer(false) },
+    )
+}
+
+@Composable
 fun ArchiveScreen(state: Archive, onAdd: () -> Unit, onOpen: (String) -> Unit, onSearch: (String) -> Unit, onBack: () -> Unit) {
     Frame(
         stringResource(R.string.archive), onBack,
@@ -53,7 +63,8 @@ fun ArchiveScreen(state: Archive, onAdd: () -> Unit, onOpen: (String) -> Unit, o
                 Gap()
                 if (state.loading || state.adding) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 if (state.added > 0) DoneLine(stringResource(R.string.added, state.added))
-                if (state.refused > 0) Problem(stringResource(R.string.added_not, state.refused))
+                if (state.full) Problem(stringResource(R.string.archive_full))
+                else if (state.refused > 0) Problem(stringResource(R.string.added_not, state.refused))
             }
             if (!state.loading && state.chats.isEmpty()) {
                 item {

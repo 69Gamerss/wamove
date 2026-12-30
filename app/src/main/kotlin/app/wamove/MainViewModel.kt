@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.wamove.core.ArchiveFullException
 import app.wamove.core.Chat
 import app.wamove.core.ChatMessage
 import app.wamove.core.FolderSize
@@ -57,12 +58,18 @@ data class Choices(
 
 data class Match(val chat: String, val message: ChatMessage)
 
+/** Files another app wants to put into the archive. Nothing is added before the user agrees. */
+data class Shared(val files: List<Uri>, val names: List<String>) {
+    companion object { const val SHOWN = 5 }
+}
+
 data class Archive(
     val loading: Boolean = true,
     val adding: Boolean = false,
     val chats: List<Chat> = emptyList(),
     val added: Int = 0,
     val refused: Int = 0,
+    val full: Boolean = false,
     val query: String = "",
     val matches: List<Match>? = null,
 ) {
@@ -263,23 +270,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    var shared by mutableStateOf<Shared?>(null)
+        private set
+
+    fun askToAdd(files: List<Uri>) {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            val names = withContext(Dispatchers.IO) { files.take(Shared.SHOWN).map(::shownName) }
+            shared = Shared(files, names)
+        }
+    }
+
+    fun answerShared(add: Boolean) {
+        val files = shared?.files.orEmpty()
+        shared = null
+        if (add) addExports(files)
+    }
+
+    private fun shownName(uri: Uri) = try {
+        nameOf(uri)
+    } catch (e: RuntimeException) { // Whatever the other app throws.
+        Log.w("WaMove", "Shared file without a name", e)
+        "?"
+    }.take(80)
+
     fun addExports(files: List<Uri>) {
         if (files.isEmpty()) return
         screen = Screen.ARCHIVE
-        archive = archive.copy(adding = true, added = 0, refused = 0)
+        archive = archive.copy(adding = true, added = 0, refused = 0, full = false)
         viewModelScope.launch {
-            val names = withContext(Dispatchers.IO) { files.map(::addExport) }
-            archive = archive.copy(added = names.filterNotNull().distinct().size, refused = names.count { it == null })
+            var full = false
+            val names = withContext(Dispatchers.IO) {
+                files.map { file ->
+                    try {
+                        addExport(file)
+                    } catch (_: ArchiveFullException) {
+                        full = true
+                        null
+                    }
+                }
+            }
+            archive = archive.copy(full = full, added = names.filterNotNull().distinct().size, refused = names.count { it == null })
             loadChats()
         }
     }
 
     private fun addExport(uri: Uri): String? = try {
         app.contentResolver.openInputStream(uri)?.use { app.chats.add(nameOf(uri), it) }
+    } catch (e: ArchiveFullException) {
+        throw e
     } catch (e: IOException) {
         Log.w("WaMove", "Export not read", e)
         null
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) { // Whatever the other app throws.
         Log.w("WaMove", "Export not opened", e)
         null
     }
@@ -351,9 +394,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     null
                 }
             }
-            if (found != null) {
-                settings.edit {
-                    putLong(CHECKED, System.currentTimeMillis())
+            settings.edit {
+                // Also after a failure: on its own, the app asks once a day at most.
+                putLong(CHECKED, System.currentTimeMillis())
+                if (found != null) {
                     putString(LATEST, found.first)
                     putString(NOTES, found.second)
                 }

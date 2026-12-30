@@ -9,8 +9,14 @@ import java.util.zip.ZipInputStream
 
 class Chat(val name: String, val messages: List<ChatMessage>, val exports: Int, val orderGuessed: Boolean)
 
-/** The imported chat exports. They are kept as they came and put together again on every load. */
-class ChatLibrary(private val folder: File, private val maxBytes: Long = 30L shl 20) {
+/** Adding would make the archive larger than a phone can show. */
+class ArchiveFullException : IOException("The archive is full")
+
+/**
+ * The imported chat exports. They are kept as they came and put together again on every load.
+ * The limits are for all of them together, so that whatever was added can always be loaded, and deleted, again.
+ */
+class ChatLibrary(private val folder: File, private val maxBytes: Long = 40L shl 20, private val maxMessages: Int = 300_000) {
     /** Adds one exported .txt or .zip file. Returns the name of its chat, or null when it holds no chat. */
     fun add(fileName: String, input: InputStream): String? {
         if (!fileName.endsWith(".zip", ignoreCase = true)) return save(ChatExport.chatName(fileName), input)
@@ -32,20 +38,23 @@ class ChatLibrary(private val folder: File, private val maxBytes: Long = 30L shl
         val part = File(folder, "part")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            var size = 0L
+            val stored = homes().flatMap(::exportsIn)
+            var size = stored.sumOf { it.length() }
             part.outputStream().use { out ->
                 val buffer = ByteArray(1 shl 16)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     size += count
-                    if (size > maxBytes) throw IOException("The file is too large for a chat")
+                    if (size > maxBytes) throw ArchiveFullException()
                     digest.update(buffer, 0, count)
                     out.write(buffer, 0, count)
                 }
             }
-            if (part.useLines(block = ChatExport::parse).messages.isEmpty()) return null
-            val target = File(homeOf(chat) ?: newHome(chat), digest.digest().toHex() + ".txt")
+            val left = maxMessages - stored.sumOf(::messagesIn)
+            val count = part.useLines { ChatExport.parse(it, left) }.messages.size
+            if (count == 0) return null
+            val target = File(homeOf(chat) ?: newHome(chat), "${digest.digest().toHex()}-$count.txt")
             // The same export twice is one file.
             if (!target.exists() && !part.renameTo(target)) throw IOException("Could not save the chat")
             return chat
@@ -55,7 +64,7 @@ class ChatLibrary(private val folder: File, private val maxBytes: Long = 30L shl
     }
 
     fun chats(): List<Chat> = homes().map { home ->
-        val exports = exportsIn(home).map { file -> file.useLines(block = ChatExport::parse) }
+        val exports = exportsIn(home).map { file -> file.useLines { ChatExport.parse(it) } }
         Chat(nameOf(home), ChatExport.merge(exports.map { it.messages }), exports.size, exports.any { it.orderGuessed })
     }.sortedByDescending { it.messages.lastOrNull()?.time }
 
@@ -87,6 +96,9 @@ class ChatLibrary(private val folder: File, private val maxBytes: Long = 30L shl
     private fun homeOf(chat: String) = homes().firstOrNull { nameOf(it) == chat }
 
     private fun exportsIn(home: File) = home.listFiles().orEmpty().filter { it.name.endsWith(".txt") }.sortedBy { it.name }
+
+    /** The number is part of the name, so that adding does not read everything again. */
+    private fun messagesIn(export: File) = export.name.substringAfterLast('-').removeSuffix(".txt").toIntOrNull() ?: 0
 
     private fun newHome(chat: String): File {
         val home = File(folder, ByteArray(8).also { SecureRandom().nextBytes(it) }.toHex())
