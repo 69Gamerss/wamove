@@ -27,6 +27,7 @@ class SendServer(
     private val device: Device,
     port: Int = 0,
     private val listener: Listener = object : Listener {},
+    private val server: ServerSocket = ServerSocket(),
 ) : Closeable {
     interface Listener {
         fun onPaired(deviceName: String) {}
@@ -43,10 +44,11 @@ class SendServer(
     private val pending = mutableListOf<ByteArray>()
     private var session: ByteArray? = null
 
-    private val server = ServerSocket().apply {
-        reuseAddress = true
-        bind(InetSocketAddress(port))
+    init {
+        server.reuseAddress = true
+        server.bind(InetSocketAddress(port))
     }
+
     private val open = ConcurrentHashMap.newKeySet<Socket>()
     private val slots = Semaphore(MAX_CONNECTIONS)
 
@@ -68,6 +70,8 @@ class SendServer(
                     continue
                 }
                 open += socket
+                // Added first, checked second: whichever way this meets close(), one of the two closes the socket.
+                if (server.isClosed) socket.close()
                 thread(name = "wamove-serve", isDaemon = true) {
                     try {
                         serve(socket)

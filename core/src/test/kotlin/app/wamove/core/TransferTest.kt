@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -365,6 +366,21 @@ class TransferTest {
         val phone = phone(server)
         server.close()
         assertThrows(ConnectionLostException::class.java) { phone.receive(patience = 200) }
+    }
+
+    @Test fun `a phone that connects while the old phone stops is not served`() {
+        old.put("DCIM/a.jpg", ByteArray(10))
+        val arrived = CountDownLatch(1)
+        // Hands over the connection only after the stop, as Linux and Android sometimes do.
+        val late = object : ServerSocket() {
+            override fun accept(): Socket = super.accept().also {
+                arrived.countDown()
+                while (!isClosed) Thread.sleep(1)
+            }
+        }
+        val server = SendServer(FileTree(old), listOf(photos), DEVICE, server = late).also { it.start(); closing += it }
+        thread { arrived.await(); server.close() }
+        assertThrows(IOException::class.java) { Pairing(server.pairingCode(listOf("127.0.0.1")), "New phone").connect().use { it.manifest() } }
     }
 
     @Test fun `journal survives a cut off last line and odd names`() {
